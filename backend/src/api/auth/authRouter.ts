@@ -114,20 +114,44 @@ export const authRouter = (() => {
       ...createApiResponse(z.null(), 'Unprocessable entity error message', StatusCodes.UNPROCESSABLE_ENTITY),
     },
   });
+  const verifyRequestBodySchema = z.object({
+    message: z.string().min(1),
+    signature: z.string().min(1),
+  });
+
   router.post('/verify', async (req: Request, res: Response) => {
-    const { message, signature } = req.body;
-    const siweMessage = parseSiweMessage(message) as SiweMessage;
-
-    const success = await viemClient.verifyMessage({
-      address: siweMessage.address,
-      message,
-      signature,
-    });
-
-    if (!success) {
+    const parsed = verifyRequestBodySchema.safeParse(req.body);
+    if (!parsed.success) {
       const serviceResponse = new ServiceResponse(
         ResponseStatus.Failed,
-        'SiweMessage verification failed',
+        'Invalid request body: message and signature are required strings',
+        null,
+        StatusCodes.UNPROCESSABLE_ENTITY
+      );
+      handleServiceResponse(serviceResponse, res);
+      return;
+    }
+
+    const { message, signature } = parsed.data;
+
+    let siweMessage: SiweMessage;
+    try {
+      siweMessage = parseSiweMessage(message) as SiweMessage;
+    } catch {
+      const serviceResponse = new ServiceResponse(
+        ResponseStatus.Failed,
+        'Invalid SIWE message format',
+        null,
+        StatusCodes.UNPROCESSABLE_ENTITY
+      );
+      handleServiceResponse(serviceResponse, res);
+      return;
+    }
+
+    if (!siweMessage.address || !siweMessage.nonce) {
+      const serviceResponse = new ServiceResponse(
+        ResponseStatus.Failed,
+        'SIWE message missing required fields',
         null,
         StatusCodes.UNPROCESSABLE_ENTITY
       );
@@ -148,6 +172,25 @@ export const authRouter = (() => {
       return;
     }
 
+    const success = await viemClient.verifyMessage({
+      address: siweMessage.address,
+      message,
+      signature,
+    });
+
+    if (!success) {
+      const serviceResponse = new ServiceResponse(
+        ResponseStatus.Failed,
+        'SiweMessage verification failed',
+        null,
+        StatusCodes.UNPROCESSABLE_ENTITY
+      );
+      handleServiceResponse(serviceResponse, res);
+      return;
+    }
+
+    // Invalidate the nonce to prevent replay attacks
+    session.nonce = undefined;
     session.siwe = siweMessage;
     session.walletAddress = siweMessage.address;
     await session.save();

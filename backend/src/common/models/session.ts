@@ -5,6 +5,7 @@ import { SiweMessage } from 'viem/siwe';
 import { env } from '@/common/utils/envConfig';
 
 const AUTH_SECRET = env.AUTH_SECRET;
+const isProduction = env.NODE_ENV === 'production';
 
 type Session = {
   nonce?: string;
@@ -20,6 +21,7 @@ export function getSession(req: Request, res: Response) {
     cookieName: 'session',
     ttl: SESSION_TTL_SECONDS,
     cookieOptions: {
+      secure: isProduction,
       sameSite: 'None',
       partitioned: 'true',
     },

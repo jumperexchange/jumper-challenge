@@ -55,7 +55,7 @@ describe('Auth Middleware', () => {
 
     expect(response.statusCode).toBe(StatusCodes.UNAUTHORIZED);
   });
-  it('should allow access to protected routes without a valid session', async () => {
+  it('should allow access to protected routes with a valid session', async () => {
     process.env.NODE_ENV = 'production';
 
     (getSession as Mock).mockResolvedValue({ walletAddress: testWalletAddress });

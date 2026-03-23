@@ -92,10 +92,57 @@ describe('Auth API Endpoints', () => {
     expect(response.body.responseObject.ok).toBe(true);
   });
 
+  it('POST /auth/verify - should fail if request body is missing message', async () => {
+    const response = await request(app).post('/auth/verify').send({
+      signature: testSignature,
+    });
+
+    expect(response.statusCode).toBe(StatusCodes.UNPROCESSABLE_ENTITY);
+    expect(response.body.message).toBe('Invalid request body: message and signature are required strings');
+  });
+
+  it('POST /auth/verify - should fail if request body is missing signature', async () => {
+    const response = await request(app).post('/auth/verify').send({
+      message: 'some message',
+    });
+
+    expect(response.statusCode).toBe(StatusCodes.UNPROCESSABLE_ENTITY);
+    expect(response.body.message).toBe('Invalid request body: message and signature are required strings');
+  });
+
+  it('POST /auth/verify - should fail if message is not a valid SIWE message', async () => {
+    const response = await request(app).post('/auth/verify').send({
+      message: 'not a valid siwe message',
+      signature: testSignature,
+    });
+
+    expect(response.statusCode).toBe(StatusCodes.UNPROCESSABLE_ENTITY);
+    expect(response.body.message).toBe('SIWE message missing required fields');
+  });
+
+  it('POST /auth/verify - should invalidate nonce after successful verification', async () => {
+    const siweMessage = createTestSiweMessage();
+    (viemClient.verifyMessage as Mock).mockResolvedValue(true);
+
+    const mockSession = { nonce: validNonce, save: vi.fn() };
+    (getSession as Mock).mockResolvedValue(mockSession);
+
+    await request(app).post('/auth/verify').send({
+      message: siweMessage,
+      signature: testSignature,
+    });
+
+    expect(mockSession.nonce).toBeUndefined();
+    expect(mockSession.save).toHaveBeenCalled();
+  });
+
   it('POST /auth/verify - should fail if SIWE verification fails', async () => {
     const siweMessage = createTestSiweMessage();
 
     (viemClient.verifyMessage as Mock).mockResolvedValue(false);
+
+    const mockSession = { nonce: validNonce, save: vi.fn() };
+    (getSession as Mock).mockResolvedValue(mockSession);
 
     const response = await request(app).post('/auth/verify').send({
       message: siweMessage,
