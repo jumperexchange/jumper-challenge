@@ -13,8 +13,8 @@ import { env } from '@/common/utils/envConfig';
 const logger = pino({ name: 'server start' });
 const app: Express = express();
 
-// Set the application to trust the reverse proxy
-app.set('trust proxy', true);
+// Trust only the first reverse proxy so client IPs cannot be spoofed through forwarded headers.
+app.set('trust proxy', 1);
 
 // Middlewares
 app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
